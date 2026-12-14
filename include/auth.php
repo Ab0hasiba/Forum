@@ -9,7 +9,12 @@ function field(string $key): string {
     return $value;
 }
 function redirectTo(string $url,string $message): never {
+    if (($_SERVER['HTTP_X_REQUESTED_WITH']??'')==='XMLHttpRequest' &&
+        in_array($_POST['action']??'',['book','cancel','mark'],true)) {
+        respond(['next'=>$url,'message'=>$message]);
+    }
     $_SESSION['message']=$message;
+    if (isEditorRequest()) respond(['next'=>$url,'message'=>$message]);
     header('Location: '.$url,true,303);
     exit;
 }
@@ -60,7 +65,7 @@ if (defined('FORUM_SERVERLESS')) {
 header_remove('X-Powered-By');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
-header("Content-Security-Policy: default-src 'self'; font-src 'self' data:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
+header("Content-Security-Policy: default-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
 foreach (array_merge(array_values($_GET),array_values($_POST)) as $input) {
     if (!is_string($input) || str_contains($input, "\0") || !preg_match('//u', $input)) {
         http_response_code(400);
@@ -90,4 +95,21 @@ function icon($name): string {
         'people'=>'M15 21v-2a6 5 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0m4-3a4 4 0 0 1 0 7m1 4q4 1 3 6',
     ];
     return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'.$paths[$name].'"/></svg>';
+}
+
+function coverUrl(array $event): string {
+    return empty($event['cover_version']) ? 'assets/images/events/'.(int)$event['image'].'.jpg'
+        : '?cover='.(int)$event['id'].'&v='.rawurlencode($event['cover_version']);
+}
+function respond(array $result,int $status=200): never {
+    http_response_code($status);
+    header('Cache-Control: private, no-store');
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($result,JSON_THROW_ON_ERROR);
+    exit;
+}
+
+function isEditorRequest(): bool {
+    return ($_SERVER['HTTP_X_REQUESTED_WITH']??'')==='XMLHttpRequest'
+        && ($_POST['action']??'')==='save';
 }

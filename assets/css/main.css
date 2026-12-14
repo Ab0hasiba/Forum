@@ -144,3 +144,11 @@ header,footer,button,form,.back,.no-print,.alert{display:none!important}
  .panel { overflow: visible }
  .detail { display: block }
 }
+
+#preview{object-fit:cover;border-radius:12px}.stack input[type=checkbox]{width:auto} .stack input[type=file]{max-width:100%;height:auto} .stack label{min-width:0} [aria-busy=true]{opacity:.65} #feedback:empty{display:none}
+
+.editor #preview {object-fit:cover;border-radius:10px;max-width:100%}
+#save-feedback {grid-column:1/-1;font-size:.95rem;font-weight:600;color:#00685c}
+#save-feedback.error {color:#ac2914}
+#cover-progress {width:100%;height:12px;accent-color:#00796e;margin-bottom:6px}
+.editor button:disabled {cursor:wait;opacity:.75}

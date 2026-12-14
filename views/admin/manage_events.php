@@ -8,7 +8,7 @@ foreach ($events as $item) {
 if (!$events): ?><p class="panel">Add your first event to start taking registrations.</p><?php endif ?>
 <?php foreach (array_merge($upcoming,array_reverse($past)) as $e): ?>
 <div class="panel rowline admin-event">
-<img src="assets/images/events/<?=(int)$e['image']?>.jpg" alt="">
+<img src="<?=h(coverUrl($e))?>" alt="">
 <div class="summary">
 <span class="state <?=strtolower(h($e['status']))?>"><?=h($e['status'])?></span>
 <h3><?=h($e['title'])?></h3>

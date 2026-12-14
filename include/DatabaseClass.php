@@ -1,6 +1,11 @@
 <?php
 defined('FORUM_APP') || exit;
 final class DatabaseClass {
+    private function __construct() {}
+    public static function client(): self {
+        static $client=null;
+        return $client ??= new self();
+    }
     private function request(string $path, array $body, bool $authenticated = false): array {
         $url = getenv('SUPABASE_URL') ?: 'https://shbrhgzqtfomannmlxue.supabase.co';
         $key = getenv('SUPABASE_PUBLISHABLE_KEY') ?: 'sb_publishable_AmLpWIL2__HcD4JLc2FCpQ_ckOAuZb0';
@@ -23,7 +28,7 @@ final class DatabaseClass {
                 if (session_status() === PHP_SESSION_ACTIVE) session_regenerate_id(true);
                 throw new RuntimeException('Your session ended. Please sign in again.');
             }
-            if ($status===404 && str_starts_with($path,'/rest/')) throw new RuntimeException('Run database/setup.sql in the Supabase SQL Editor first.');
+            if ($status===404 && str_starts_with($path,'/rest/')) throw new RuntimeException('Run database/conference_platform.sql in the Supabase SQL Editor first.');
             if (str_starts_with($path,'/rest/') && ($data['code']??'')!=='P0001') {
                 throw new RuntimeException('Unable to complete that request. Refresh the page and try again.');
             }
@@ -62,6 +67,10 @@ final class DatabaseClass {
         return 'Welcome to Forum.';
     }
 
+    public function cover(int $eid): string {
+        $result=$this->request('/rest/v1/rpc/forum_cover',compact('eid'),true);
+        return $result['cover']??'';
+    }
     public function data(): array {
         if (isset($_SESSION['expiry']) && time()>=$_SESSION['expiry']) {
             try {
@@ -74,6 +83,10 @@ final class DatabaseClass {
         return $this->request('/rest/v1/rpc/forum_data',[],true);
     }
     public function change(string $action, int $eid, array $payload): void {
+        if ($action==='save') {
+            $this->request('/rest/v1/rpc/forum_save',compact('eid','payload'),true);
+            return;
+        }
         $this->request('/rest/v1/rpc/forum_change',compact('action','eid','payload'),true);
     }
 }
@@ -214,6 +227,10 @@ EVENTS
         switch ($action) {
             case 'save':
                 $id=$eid ?: $_SESSION['next']++;
+                if (!array_key_exists('cover',$payload)) {
+                    $payload['cover']=$_SESSION['events'][$id]['cover']??null;
+                }
+                $payload['cover_version']=$payload['cover'] ? hash('sha256',$payload['cover']) : null;
                 $_SESSION['events'][$id]=$payload+['id'=>$id];
                 break;
             case 'delete':

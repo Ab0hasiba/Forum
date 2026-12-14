@@ -5,6 +5,18 @@ require __DIR__.'/include/auth.php';
 require __DIR__.'/include/connect.php';
 $page=$_GET['p']??'home';
 $eid=(int)($_GET['id']??0);
+if ($_SERVER['REQUEST_METHOD']==='GET' && isset($_GET['cover'])) {
+    try {
+        $id=(int)$_GET['cover'];
+        $encoded=$demo ? ($store->data()['events'][$id]['cover']??'') : $store->cover($id);
+        $bytes=base64_decode($encoded,true);
+        ensure((bool)$bytes,'Cover unavailable.');
+        header('Content-Type: '.EventsClass::imageType($bytes));
+        header('Cache-Control: private, max-age=60');
+        echo $bytes;
+    } catch (RuntimeException $e) { http_response_code(404); }
+    exit;
+}
 $message=$_SESSION['message']??'';
 unset($_SESSION['message']);
 $user=$event=null;
@@ -20,6 +32,22 @@ try {
     $events=array_column($data['events'],null,'id');
     uasort($events,fn($a,$b)=>strtotime($a['starts'])<=>strtotime($b['starts']));
     $event=$events[$eid]??null;
+    if ($_SERVER['REQUEST_METHOD']==='GET' && isset($_GET['ajax'])) {
+        if ($_GET['ajax']==='seats') {
+            if (!$event) respond(['error'=>'Event unavailable.'],404);
+            respond(['remaining'=>$event['capacity']-$event['booked'],'capacity'=>$event['capacity'],
+                'open'=>$event['status']==='Published' && strtotime($event['starts'])>time()]);
+        }
+        if ($_GET['ajax']==='search') {
+            $query=trim($_GET['q']??'');
+            $category=$_GET['category']??'All';
+            $cardsOnly=true;
+            ob_start();
+            require __DIR__.'/views/events.php';
+            respond(['html'=>ob_get_clean(),'count'=>count($upcoming)]);
+        }
+        respond(['error'=>'Unknown request.'],400);
+    }
     $bookings=array_column($data['bookings'],null,'id');
     $rows=array_filter($bookings,fn($r)=>$r['event_id']==$eid);
     $active=array_filter($rows,fn($r)=>$r['active']);
@@ -51,7 +79,7 @@ try {
             }
             require __DIR__.'/controller/'.$handler.'Controller.php';
         } catch (RuntimeException $error) {
-            if ($page!=='edit' || ($_POST['action']??'')!=='save') throw $error;
+            if (isEditorRequest() || $page!=='edit' || ($_POST['action']??'')!=='save') throw $error;
             $message=$error->getMessage();
             $draft=array_intersect_key($_POST,array_flip(['title','description','location','image','capacity','category','status']));
             $event=$draft+($event??[]);
@@ -59,6 +87,7 @@ try {
     }
 } catch (RuntimeException $error) {
     $message=$error->getMessage();
+    if (isEditorRequest() || isset($_GET['ajax'])) respond(['error'=>$message],400);
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         $target='?'.http_build_query(['p'=>$page,'id'=>$eid,'next'=>$_GET['next']??null]);
         redirectTo($target,$message);

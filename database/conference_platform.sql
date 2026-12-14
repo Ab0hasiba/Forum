@@ -130,6 +130,58 @@ grant execute on function public.forum_data() to anon,authenticated;
 grant execute on function public.forum_change(text,bigint,jsonb) to authenticated;
 commit;
 
+-- COVER UPGRADE START
+begin;
+alter table public.events add column if not exists cover_version uuid;
+create table if not exists public.event_covers (
+ event_id bigint primary key references public.events(id) on delete cascade,
+ image_data bytea not null check(octet_length(image_data) between 12 and 1048576)
+);
+alter table public.event_covers enable row level security;
+revoke all on public.event_covers from public,anon,authenticated;
+
+create or replace function public.forum_save(eid bigint,payload jsonb)
+returns void language plpgsql security definer set search_path=public,pg_temp as $$
+declare
+ target bigint := eid;
+ img bytea;
+begin
+ if not exists(select 1 from profiles where id=auth.uid() and role='admin') then
+   raise exception 'Admin access required';
+ end if;
+ perform public.forum_change('save',eid,payload - 'cover');
+ if eid=0 then target := currval(pg_get_serial_sequence('public.events','id')); end if;
+ if payload ? 'cover' then
+   if payload->>'cover' is null then
+     delete from event_covers where event_id=target;
+     update events set cover_version=null where id=target;
+   else
+     img := decode(payload->>'cover','base64');
+     if left(encode(img,'hex'),6)<>'ffd8ff' and left(encode(img,'hex'),16)<>'89504e470d0a1a0a' then
+       raise exception 'Invalid cover';
+     end if;
+     insert into event_covers(event_id,image_data) values(target,img)
+       on conflict(event_id) do update set image_data=excluded.image_data;
+     update events set cover_version=gen_random_uuid() where id=target;
+   end if;
+ end if;
+end $$;
+
+create or replace function public.forum_cover(eid bigint)
+returns jsonb language sql stable security definer set search_path=public,pg_temp as $$
+ select jsonb_build_object('cover',encode(c.image_data,'base64'))
+ from event_covers c join events e on e.id=c.event_id
+ where e.id=eid and (e.status='Published'
+ or exists(select 1 from profiles where id=auth.uid() and role='admin')
+ or exists(select 1 from registrations where user_id=auth.uid() and event_id=eid))
+$$;
+revoke all on function public.forum_save(bigint,jsonb),public.forum_cover(bigint) from public,anon,authenticated;
+grant execute on function public.forum_save(bigint,jsonb) to authenticated;
+grant execute on function public.forum_cover(bigint) to anon,authenticated;
+notify pgrst, 'reload schema';
+commit;
+-- COVER UPGRADE END
+
 -- Optional sample events. Skip this section for an empty installation.
 insert into public.events(title,category,location,image,capacity,description,status,starts,ends) values
 ('Future of Tech Summit','Conference','Grand Egyptian Museum, Giza',0,250,'Meet engineers, founders and researchers for a day of talks about AI, clean energy and the next generation of digital products. Join the afternoon panel and meet the speakers afterward.','Published',(date_trunc('day',now() at time zone 'UTC') + interval '8 days 10 hours') at time zone 'UTC',((date_trunc('day',now() at time zone 'UTC') + interval '8 days 10 hours') at time zone 'UTC')+interval '3 hours'),

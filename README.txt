@@ -18,7 +18,7 @@ Demo changes last for one PHP session. Sign out and switch roles in the same bro
 ## Connect Supabase
 
 1. Open the intended project in the Supabase dashboard. The defaults in include/DatabaseClass.php point to shbrhgzqtfomannmlxue with its publishable key. Override SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY together to use a different project. Enable the PHP curl extension. The app uses only a publishable key and user access tokens.
-2. In SQL Editor run database/conference_platform.sql once in a project with the four table names available. The transaction creates profiles, events, registrations and attendance. It creates attendee profiles for existing Auth users and installs a trigger for new users. Direct table access is restricted. The forum_data and forum_change RPCs enforce user access. The optional final INSERT provides seven example events dated relative to installation.
+2. In SQL Editor run database/conference_platform.sql once in a project with the five table names available. The transaction creates profiles, events, event_covers, registrations and attendance. It creates attendee profiles for existing Auth users and installs a trigger for new users. Direct table access is restricted. The forum_data, forum_change, forum_save and forum_cover RPCs enforce user access. The optional final INSERT provides seven example events dated relative to installation.
 3. Enable Email sign-in and confirmation in Authentication. Set the Site URL to your app URL. To use a separate preview, add its exact URL to Redirect URLs and set FORUM_SITE_URL to that same address in the PHP server environment. Supabase's built-in mailer restricts delivery to project team addresses. Configure custom SMTP for external signups.
 4. Set FORUM_MODE to supabase in the PHP server environment and restart PHP. In Windows PowerShell run
 
@@ -38,9 +38,10 @@ Demo changes last for one PHP session. Sign out and switch roles in the same bro
 
 ## Operating notes
 
-- The first three upcoming published events appear in the featured carousel. Choose from six bundled cover photos.
+- The first three live or upcoming published events appear in the featured carousel. Upload a cover or choose from six bundled photos.
 - Register before the start time. Confirmations are printable from My registrations. Cancel before the start to release a seat. The database locks the event row while checking capacity.
 - Delete unused events from Edit. For events with booking history, change the status to Cancelled to preserve records.
+- Discover shows published events until their end time. Registration closes at the start. The event grid refreshes every 30 seconds while visible and when returning to the tab.
 - Use Dashboard → Attendees & report to mark attendance after the event starts. Attendance percentage uses all confirmed registrations as the denominator. Print reports or save as PDF from the browser.
 - The front controller is index.php. The controller folder validates requests, models/ handles data and views/ renders pages. Bootstrap CSS, DM Sans and images are bundled. JavaScript handles filtering, the carousel and printing.
 - Photo sources are listed below in file order, starting with 0.jpg.
@@ -149,3 +150,18 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+## SW302 practical checks
+
+The hosted project already has the cover upgrade. For an older Forum installation with the original four tables, run only the block between COVER UPGRADE START and COVER UPGRADE END in database/conference_platform.sql. New installations use the full script.
+
+1. Sign in as admin. Add or edit a workshop. Choose a JPEG or PNG up to 1 MiB (1,048,576 bytes), at most 4096 pixels per side. Save and reopen it. Use the removal checkbox to restore a preset. Demo images live in the PHP session. Connected images live in event_covers, with the event ID as the primary key. PHP must allow file uploads with a post size above 1 MiB.
+2. Open Developer Tools > Network > Fetch/XHR. Search for an event or choose Workshops. Inspect the JSON sent back by ?ajax=search. Open a detail page and press Refresh availability to see ?ajax=seats. It also checks every 30 seconds on a visible event detail page.
+3. Book, cancel and mark attendance. jQuery sends the form by POST, reads the next URL from JSON and requests the new main section without reloading the document. Normal form submissions still work without JavaScript.
+4. The Vercel build runs the same front controller under api/index.php with the serverless session adapter enabled. Deployment settings and secrets are kept outside the classroom ZIP. Do not upload the entire ZIP as a public directory.
+
+Event editor
+Selecting a JPEG or PNG shows a local preview. Save event starts the multipart upload.
+The progress bar measures bytes transferred. At 100%, wait for the database save and
+dashboard confirmation. Validation errors appear next to Save without clearing the
+form. If the connection drops, verify the dashboard before retrying to avoid duplicates.
